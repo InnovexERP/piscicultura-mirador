@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mirador · visión de alevines</title>
+<meta name="claude:search" content="Simulación interactiva de una piscicultura vista desde arriba con cuatro estanques circulares de alevines de salmón girando. Cada estanque tiene una cámara cenital cuya imagen muestra la detección por visión artificial en tiempo real: cajas de detección, seguimiento de trayectorias, velocidad de giro, clasificación del comportamiento y nivel de agua medido por software. Se parece a una sala de control o sistema SCADA con monitoreo de video.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: sala de control de una piscicultura: preciso, técnico, calmado.
+IDEA: el panel SCADA de la sala de alevinaje, con muro de cámaras.
+PICTURE: vista aérea de la sala con 4 estanques vivos y cámaras sobre cada uno; debajo, 4 feeds con la detección superpuesta.
+COLOUR and TYPE: agua teal profundo dominante, hormigón gris de apoyo, salmón como acento de detección; Archivo ancho.
+LAYOUT: banda teal de título, vista aérea + resumen, muro 2×2 de cámaras, registro de eventos y método.
+*/
+:root{color-scheme:light;
+--bg:#eef2f1;--panel:#fff;--ink:#0d1b1e;--mut:#4f6468;--line:#d4dddc;--deep:#0b3c45;--acc:#f2643a;
+--ok:#1f9d6b;--warn:#d9971a;--bad:#e0484d}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0b1315;--panel:#121d20;--ink:#e4eded;--mut:#8ea4a7;--line:#22353a}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0b1315;--panel:#121d20;--ink:#e4eded;--mut:#8ea4a7;--line:#22353a}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px);background:var(--deep)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,3.6vw,52px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header.band{background:var(--deep);color:#eaf6f6;padding-bottom:clamp(20px,2.6vw,34px)}
+h1{font-size:clamp(30px,4.4vw,48px);line-height:1.05;margin:0 0 10px;font-stretch:112%;font-weight:800;text-wrap:balance}
+h2{font-size:clamp(22px,2.6vw,28px);line-height:1.15;margin:0 0 6px;font-stretch:108%}
+header p{margin:0;max-width:68ch;color:#b8d6d8}
+.chips{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:16px;font-size:14px;color:#cfe6e7}
+.chips b{font-variant-numeric:tabular-nums}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--ok);margin-right:6px;vertical-align:1px}
+.top{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:22px;align-items:start}
+.fig{position:relative}.fig>canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.aer{aspect-ratio:16/11;min-height:300px;border-radius:14px;overflow:hidden;cursor:pointer;box-shadow:0 10px 30px rgba(0,0,0,.18)}
+.side{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+.side p{margin:4px 0 12px;color:var(--mut);font-size:14px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{font-weight:600;color:var(--mut);font-size:13px;text-align:left;padding:6px 6px;border-bottom:1px solid var(--line)}
+td{padding:9px 6px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;white-space:nowrap}
+td.n,th.n{text-align:right}
+tbody tr{cursor:pointer}tbody tr:hover{background:color-mix(in srgb,var(--deep) 8%,transparent)}
+.badge{display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:14px;white-space:nowrap}
+.badge::before{content:"";width:9px;height:9px;border-radius:50%;background:currentColor}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+.presets{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+button{font:inherit;font-size:14px;font-weight:600;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--deep)}button.on{background:var(--deep);color:#fff;border-color:var(--deep)}
+button:focus-visible,input:focus-visible,tr:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.cams{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;margin-top:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;transition:box-shadow .3s}
+.card.hl{box-shadow:0 0 0 3px var(--acc)}
+.feed{aspect-ratio:4/3;background:#070c0c}
+.body{padding:14px 16px 16px;display:grid;gap:12px}
+.beh{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
+.beh .badge{font-size:17px}.why{color:var(--mut);font-size:14px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0}
+.kpis div{background:var(--bg);border-radius:9px;padding:8px 10px}
+.kpis dt{font-size:13px;color:var(--mut);line-height:1.2}
+.kpis dd{margin:2px 0 0;font-size:21px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kpis small{font-size:13px;font-weight:500;color:var(--mut)}
+.lvl .row{display:flex;justify-content:space-between;font-size:14px;gap:8px}
+.lvl .row b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.bar{position:relative;height:14px;border-radius:7px;margin-top:6px;background:linear-gradient(90deg,color-mix(in srgb,var(--bad) 30%,transparent) 0 50%,color-mix(in srgb,var(--ok) 22%,transparent) 50% 86.6%,color-mix(in srgb,var(--warn) 30%,transparent) 86.6%)}
+.bar i{position:absolute;inset:0 auto 0 0;border-radius:7px;background:#1b8fa3;transition:width .4s}
+.bar u{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink)}
+.scale{display:flex;justify-content:space-between;font-size:13px;color:var(--mut);margin-top:3px}
+.spark{height:62px}.cap{font-size:13px;color:var(--mut);margin-top:-6px}
+fieldset{border:1px dashed var(--line);border-radius:10px;padding:8px 12px 10px;margin:0;display:grid;gap:4px}
+legend{font-size:13px;color:var(--mut);padding:0 6px}
+label{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 10px;font-size:14px}
+label output{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+input[type=range]{grid-column:1/-1;width:100%;height:30px;accent-color:var(--deep)}
+.lower{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:28px}
+#log{list-style:none;margin:10px 0 0;padding:0;font-size:14px;max-height:330px;overflow:auto}
+#log li{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:10px;padding:7px 0;border-bottom:1px solid var(--line)}
+#log time{font-variant-numeric:tabular-nums;color:var(--mut)}
+ol.how{margin:10px 0 0;padding-left:22px}ol.how li{margin-bottom:8px}ol.how b{font-weight:700}
+.note{font-size:13px;color:var(--mut);margin-top:22px}
+@media(max-width:980px){.top,.lower{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){.cams{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:440px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+<h1>Piscicultura Mirador: comportamiento de alevines por visión artificial</h1>
+<p>Cuatro estanques circulares, una cámara cenital sobre cada uno. El software sigue a los peces en el video, mide la velocidad de giro del cardumen, clasifica su comportamiento y lee el nivel de agua sin sensores en el estanque.</p>
+<div class="chips"><span><span class="dot"></span>4 cámaras en línea</span><span>Hora local <b id="clk"></b></span><span>Procesamiento <b>25 fps</b> por cámara</span><span>Diámetro estanque <b>3,0 m</b></span></div>
+</div></header>
+
+<section class="band"><div class="wrap top">
+<div class="fig aer" id="aerBox" title="Haz clic en un estanque para ver su cámara"><canvas id="aer"></canvas></div>
+<aside class="side">
+<h2>Sala de alevinaje</h2>
+<p>Rango normal de giro: 3,5 a 9,5 rpm. Nivel objetivo: 80 cm. Toca una fila o un estanque para ir a su cámara.</p>
+<table><thead><tr><th>Estanque</th><th class="n">Giro</th><th>Comportamiento</th><th class="n">Nivel</th></tr></thead><tbody id="sum"></tbody></table>
+<div class="presets" id="presets">
+<button data-p="demo" class="on">Escenario mixto</button><button data-p="normal">Todo normal</button><button data-p="corte">Corte de agua E-1</button><button data-p="feed">Alimentación E-3</button>
+</div>
+</aside>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+<h2>Cámaras con detección en tiempo real</h2>
+<p style="margin:0;color:var(--mut);max-width:70ch">Naranjo: peces detectados en el cuadro. Celeste: peces en seguimiento con su trayectoria. A la derecha de cada imagen, la regla limnimétrica donde el software detecta la línea de agua.</p>
+<div class="cams" id="cams"></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap lower">
+<div><h2>Registro de eventos</h2><ul id="log"></ul></div>
+<div><h2>Cómo detecta el software</h2>
+<ol class="how">
+<li><b>Segmentación.</b> Cada cuadro se compara con un fondo del estanque; las siluetas oscuras dentro del círculo de agua son candidatos a pez.</li>
+<li><b>Detección y seguimiento.</b> Un detector entrega una caja por pez y un rastreador une las cajas cuadro a cuadro, asignando un ID a cada trayectoria.</li>
+<li><b>Velocidad de giro.</b> El desplazamiento angular de todos los peces respecto al centro del estanque da las rpm del cardumen y la velocidad tangencial en cm/s.</li>
+<li><b>Comportamiento.</b> La dispersión de velocidades (coeficiente de variación) y el porcentaje de peces nadando contra la corriente distinguen nado sincronizado, letargia, agitación y nado errático.</li>
+<li><b>Nivel por software.</b> En la zona de la regla, el borde de la superficie se ubica por contraste y se convierte a centímetros con la calibración de la cámara.</li>
+</ol></div>
+</div>
+<p class="wrap note">Simulación con datos ficticios para demostración. Los controles del simulador cambian lo que hacen los peces; las lecturas mostradas son las que calcula el detector a partir de la imagen.</p>
+</section>
+
+<script>
+{
+const TAU=Math.PI*2,N=64,R_CM=150;
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const gauss=()=>{let u=0,v=0;while(!u)u=Math.random();while(!v)v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(TAU*v)};
+const fmt=(x,d=1)=>x.toLocaleString('es-CL',{minimumFractionDigits:d,maximumFractionDigits:d});
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const ST={ok:['Normal','ok','Nado en cardumen sincronizado'],let:['Letargia','warn','Velocidad de nado bajo el rango'],agi:['Agitación','warn','Velocidad de giro sobre el rango'],err:['Nado errático','bad','Trayectorias dispersas y contracorriente']};
+const COL={ok:'#2bb57c',warn:'#f0aa2a',bad:'#f0585c'};
+const PRE={demo:[[6,8,80],[2.6,5,67],[10.8,14,79],[7,85,81]],normal:[[6,8,80],[6.2,8,80],[5.8,8,80],[6,8,80]],corte:[[3,10,52],[6,8,80],[6,8,80],[6,8,80]],feed:[[6,8,80],[6.2,8,80],[12,45,80],[6,8,80]]};
+
+const tanks=[0,1,2,3].map(i=>{
+  const fish=Array.from({length:N},()=>{const a=rnd(0,TAU);return{a,la:a,r:rnd(.3,.92),w:rnd(.86,1.14),va:0,vr:0,ph:rnd(0,TAU),s:rnd(.8,1.2),h:a+Math.PI/2,d:true,spd:0}});
+  const tr=[0,9,18,27,36,45].map(k=>({k,id:100+i*40+k,pts:[]}));
+  return{i,name:'E-'+(i+1),rpm:6,rpmT:6,err:8,level:80,levelT:80,phase:0,fish,tr,
+    m:{rpm:6,v:60,cv:.15,rev:0,lvl:80,det:N,state:'',cand:'',candT:0,ls:'',lc:'',lcT:0},hist:[]};
+});
+
+// ---------- UI ----------
+const cams=document.getElementById('cams');
+cams.innerHTML=tanks.map(t=>`<article class="card" id="c${t.i}">
+<div class="fig feed"><canvas></canvas></div>
+<div class="body">
+<div class="beh"><span class="badge" data-k="beh"></span><span class="why" data-k="why"></span></div>
+<dl class="kpis">
+<div><dt>Giro</dt><dd><span data-k="rpm"></span> <small>rpm</small></dd></div>
+<div><dt>Vel. tangencial</dt><dd><span data-k="v"></span> <small>cm/s</small></dd></div>
+<div><dt>Dispersión</dt><dd><span data-k="cv"></span> <small>CV</small></dd></div>
+<div><dt>Contracorriente</dt><dd><span data-k="rev"></span> <small>%</small></dd></div>
+</dl>
+<div class="lvl"><div class="row"><span>Nivel de agua detectado por software</span><b><span data-k="lvl"></span> cm</b></div>
+<div class="bar"><i data-k="lb"></i><u style="left:66.6%"></u></div>
+<div class="scale"><span>40</span><span>alarma &lt; 70</span><span>objetivo 80</span><span>100 cm</span></div></div>
+<div class="fig spark"><canvas></canvas></div><div class="cap">Velocidad de giro medida, últimos 45 s (franja: rango normal)</div>
+<fieldset><legend>Simulador ${t.name}</legend>
+<label>Corriente del estanque <output data-o="rpmT"></output><input type="range" min="1" max="14" step="0.5" data-s="rpmT"></label>
+<label>Nado irregular <output data-o="err"></output><input type="range" min="0" max="100" step="1" data-s="err"></label>
+<label>Nivel real del agua <output data-o="levelT"></output><input type="range" min="40" max="100" step="1" data-s="levelT"></label>
+</fieldset></div></article>`).join('');
+const sumEl=document.getElementById('sum');
+sumEl.innerHTML=tanks.map(t=>`<tr tabindex="0" data-i="${t.i}"><td><b>${t.name}</b></td><td class="n" data-k="rpm"></td><td data-k="beh"></td><td class="n" data-k="lvl"></td></tr>`).join('');
+const UNIT={rpmT:v=>fmt(+v)+' rpm',err:v=>v+' %',levelT:v=>v+' cm'};
+tanks.forEach(t=>{
+  const c=document.getElementById('c'+t.i);
+  t.el={card:c,feed:c.querySelector('.feed canvas'),spark:c.querySelector('.spark canvas'),row:sumEl.rows[t.i]};
+  t.q=k=>c.querySelector(`[data-k="${k}"]`);
+  c.querySelectorAll('input').forEach(inp=>inp.addEventListener('input',()=>{t[inp.dataset.s]=+inp.value;syncOut(t);document.querySelectorAll('#presets button').forEach(b=>b.classList.remove('on'))}));
+});
+function syncOut(t){t.el.card.querySelectorAll('input').forEach(inp=>{inp.value=t[inp.dataset.s];t.el.card.querySelector(`[data-o="${inp.dataset.s}"]`).textContent=UNIT[inp.dataset.s](t[inp.dataset.s])})}
+function preset(p){PRE[p].forEach((v,i)=>{const t=tanks[i];[t.rpmT,t.err,t.levelT]=v;syncOut(t)});
+  document.querySelectorAll('#presets button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));log(null,'Escenario: '+document.querySelector(`[data-p="${p}"]`).textContent,'ok')}
+document.getElementById('presets').addEventListener('click',e=>{const b=e.target.closest('button');if(b)preset(b.dataset.p)});
+function focusTank(i){const c=tanks[i].el.card;c.scrollIntoView({behavior:'smooth',block:'center'});c.classList.add('hl');setTimeout(()=>c.classList.remove('hl'),1800);sel=i;selT=performance.now()}
+sumEl.addEventListener('click',e=>{const r=e.target.closest('tr');if(r)focusTank(+r.dataset.i)});
+sumEl.addEventListener('keydown',e=>{const r=e.target.closest('tr');if(r&&(e.key==='Enter'||e.key===' ')){e.preventDefault();focusTank(+r.dataset.i)}});
+let sel=-1,selT=0,centers=[];
+document.getElementById('aerBox').addEventListener('click',e=>{const b=e.currentTarget.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;
+  centers.forEach((c,i)=>{if(Math.hypot(x-c[0],y-c[1])<c[2]*1.1)focusTank(i)})});
+const logEl=document.getElementById('log');
+function log(t,msg,sev){const li=document.createElement('li');const tm=document.createElement('time');tm.textContent=new Date().toLocaleTimeString('es-CL');
+  const b=document.createElement('span');b.className='badge '+sev;b.textContent=t?t.name:'Sistema';const m=document.createElement('span');m.textContent=msg;
+  li.append(tm,b,m);logEl.prepend(li);while(logEl.children.length>40)logEl.lastChild.remove()}
+
+// ---------- simulación ----------
+function step(t,dt){
+  t.rpm+=(t.rpmT-t.rpm)*Math.min(1,dt*.5);
+  const dl=t.levelT-t.level;t.level+=Math.sign(dl)*Math.min(Math.abs(dl),dt*1.5);
+  const om=t.rpm*TAU/60,e=t.err/100,sq=Math.sqrt(dt);
+  t.phase+=om*dt;
+  for(const f of t.fish){
+    f.va+=-f.va*2*dt+gauss()*sq*e*2.6;
+    f.vr+=-f.vr*1.5*dt+gauss()*sq*(.03+e*.35);
+    f.r+=f.vr*dt;if(f.r<.26){f.r=.26;f.vr=Math.abs(f.vr)*.5}if(f.r>.93){f.r=.93;f.vr=-Math.abs(f.vr)*.5}
+    const wa=om*f.w+f.va;f.a+=wa*dt;
+    const vx=-Math.sin(f.a)*f.r*wa+Math.cos(f.a)*f.vr,vy=Math.cos(f.a)*f.r*wa+Math.sin(f.a)*f.vr;
+    f.spd=Math.hypot(vx,vy)*R_CM;
+    if(f.spd>1){let d=Math.atan2(vy,vx)-f.h;d=Math.atan2(Math.sin(d),Math.cos(d));f.h+=d*Math.min(1,dt*7)}
+    f.ph+=dt*(7+Math.abs(wa)*9);
+  }
+}
+function measure(t,now,dtm){
+  let s=0,s2=0,n=0,rev=0,rs=0;const m=t.m;
+  for(const f of t.fish){const w=(f.a-f.la)/dtm;f.la=f.a;f.d=Math.random()<.93;if(f.d){s+=w;s2+=w*w;n++;rs+=f.r;if(w<0)rev++}}
+  const mu=s/n,sd=Math.sqrt(Math.max(0,s2/n-mu*mu)),k=.22;
+  m.rpm+=(mu*60/TAU+gauss()*.06-m.rpm)*k;
+  m.cv+=((Math.abs(mu)>.02?sd/Math.abs(mu):2)-m.cv)*k;
+  m.rev+=(rev/n*100-m.rev)*k;
+  m.v=Math.abs(m.rpm)*TAU/60*(rs/n)*R_CM;m.det=n;
+  m.lvl+=(t.level+gauss()*.35-m.lvl)*.25;
+  const st=m.cv>.6?'err':m.rpm<3.5?'let':m.rpm>9.5?'agi':'ok';
+  if(st!==m.cand){m.cand=st;m.candT=now}else if(st!==m.state&&now-m.candT>1.4){const first=!m.state;m.state=st;if(!first||st!=='ok')log(t,ST[st][0]+': '+ST[st][2].toLowerCase()+' ('+fmt(m.rpm)+' rpm, CV '+fmt(m.cv,2)+')',ST[st][1])}
+  const ls=m.lvl<70?'low':m.lvl>92?'high':'ok';
+  if(ls!==m.lc){m.lc=ls;m.lcT=now}else if(ls!==m.ls&&now-m.lcT>1.4){const first=!m.ls;m.ls=ls;if(!first||ls!=='ok')log(t,ls==='low'?'Nivel bajo detectado por cámara: '+fmt(m.lvl,0)+' cm':ls==='high'?'Nivel alto: '+fmt(m.lvl,0)+' cm':'Nivel normalizado: '+fmt(m.lvl,0)+' cm',ls==='ok'?'ok':'bad')}
+}
+
+// ---------- dibujo ----------
+function fit(c){const w=c.clientWidth,h=c.clientHeight,d=Math.min(2,devicePixelRatio||1);
+  if(c.width!==Math.round(w*d)||c.height!==Math.round(h*d)){c.width=Math.round(w*d);c.height=Math.round(h*d)}
+  const x=c.getContext('2d');x.setTransform(d,0,0,d,0,0);return[x,w,h]}
+function fishShape(x,cx,cy,h,L,col,ph){
+  x.save();x.translate(cx,cy);x.rotate(h);x.fillStyle=col;
+  x.beginPath();x.ellipse(0,0,L*.5,L*.15,0,0,TAU);x.fill();
+  const tw=Math.sin(ph)*L*.13;x.beginPath();x.moveTo(-L*.4,0);x.lineTo(-L*.72,-L*.15+tw);x.lineTo(-L*.72,L*.15+tw);x.closePath();x.fill();
+  x.restore()}
+function waterR(t,R){return R*(.62+.36*clamp(t.level,0,100)/100)}
+function tank(x,cx,cy,R,t,cam){
+  x.fillStyle='rgba(0,0,0,'+(cam?.35:.28)+')';x.beginPath();x.arc(cx+R*.05,cy+R*.07,R*1.06,0,TAU);x.fill();
+  let g=x.createRadialGradient(cx-R*.3,cy-R*.3,R*.2,cx,cy,R*1.07);g.addColorStop(0,cam?'#a9b3ae':'#f2f4f1');g.addColorStop(1,cam?'#6f7a76':'#bfc6c1');
+  x.fillStyle=g;x.beginPath();x.arc(cx,cy,R*1.06,0,TAU);x.fill();
+  x.fillStyle=cam?'#4f5c58':'#7e9a9b';x.beginPath();x.arc(cx,cy,R,0,TAU);x.fill();
+  const wr=waterR(t,R);
+  g=x.createRadialGradient(cx,cy,wr*.1,cx,cy,wr);
+  if(cam){g.addColorStop(0,'#2b4a44');g.addColorStop(1,'#3d6159')}else{g.addColorStop(0,'#0d5f6c');g.addColorStop(.75,'#167a86');g.addColorStop(1,'#2a95a0')}
+  x.fillStyle=g;x.beginPath();x.arc(cx,cy,wr,0,TAU);x.fill();
+  x.strokeStyle='rgba(255,255,255,'+(cam?.07:.12)+')';x.lineWidth=Math.max(1,R*.012);
+  for(let k=0;k<9;k++){const rr=wr*(.32+k*.075),a0=t.phase*(1.1-k*.04)+k*1.7;x.beginPath();x.arc(cx,cy,rr,a0,a0+.9);x.stroke();x.beginPath();x.arc(cx,cy,rr,a0+Math.PI,a0+Math.PI+.6);x.stroke()}
+  x.fillStyle=cam?'#1a2522':'#0a3a42';x.beginPath();x.arc(cx,cy,R*.1,0,TAU);x.fill();
+  x.strokeStyle=cam?'#5f6d68':'#7fa9ad';x.lineWidth=Math.max(1,R*.012);for(let k=-2;k<=2;k++){x.beginPath();x.moveTo(cx+k*R*.035,cy-R*.085);x.lineTo(cx+k*R*.035,cy+R*.085);x.stroke()}
+  x.strokeStyle=cam?'#8a9590':'#d9dedb';x.lineWidth=R*.03;x.beginPath();x.arc(cx,cy,wr*.97,-1.9,-1.3);x.stroke();
+  const L=R*(cam?.075:.07);
+  for(const f of t.fish)fishShape(x,cx+Math.cos(f.a)*f.r*wr,cy+Math.sin(f.a)*f.r*wr,f.h,L*f.s,cam?'rgba(14,22,20,.9)':'rgba(44,48,38,.88)',f.ph);
+}
+function arrowArc(x,cx,cy,r,a0,len,col,w){x.strokeStyle=col;x.fillStyle=col;x.lineWidth=w;x.beginPath();x.arc(cx,cy,r,a0,a0+len);x.stroke();
+  const a=a0+len,px=cx+Math.cos(a)*r,py=cy+Math.sin(a)*r,h=a+Math.PI/2;x.save();x.translate(px,py);x.rotate(h);x.beginPath();x.moveTo(w*3,0);x.lineTo(-w*1.5,-w*2.4);x.lineTo(-w*1.5,w*2.4);x.closePath();x.fill();x.restore()}
+
+function drawAerial(now){
+  const c=document.getElementById('aer');const[x,W,H]=fit(c);if(!W)return;
+  let g=x.createLinearGradient(0,0,W,H);g.addColorStop(0,'#c6c9c4');g.addColorStop(1,'#a9ada7');x.fillStyle=g;x.fillRect(0,0,W,H);
+  x.strokeStyle='rgba(0,0,0,.07)';x.lineWidth=1;for(let i=0;i<W;i+=48){x.beginPath();x.moveTo(i,0);x.lineTo(i,H);x.stroke()}for(let j=0;j<H;j+=48){x.beginPath();x.moveTo(0,j);x.lineTo(W,j);x.stroke()}
+  const R=Math.min(W*.17,H*.2),dx=Math.min(W*.24,R*1.55),dy=H*.255,cx0=W/2,cy0=H*.53,ww=R*.42;
+  x.fillStyle='#9a9f99';x.fillRect(0,cy0-ww/2,W,ww);x.fillRect(cx0-ww/2,0,ww,H);
+  x.strokeStyle='#e2b93b';x.lineWidth=2;x.setLineDash([10,8]);[[0,cy0-ww/2+3,W,cy0-ww/2+3],[0,cy0+ww/2-3,W,cy0+ww/2-3],[cx0-ww/2+3,0,cx0-ww/2+3,H],[cx0+ww/2-3,0,cx0+ww/2-3,H]].forEach(l=>{x.beginPath();x.moveTo(l[0],l[1]);x.lineTo(l[2],l[3]);x.stroke()});x.setLineDash([]);
+  centers=[[cx0-dx,cy0-dy],[cx0+dx,cy0-dy],[cx0-dx,cy0+dy],[cx0+dx,cy0+dy]].map(p=>[p[0],p[1],R]);
+  x.lineCap='round';const py=Math.max(10,H*.03);
+  x.strokeStyle='#245f7a';x.lineWidth=Math.max(5,R*.07);x.beginPath();x.moveTo(0,py);x.lineTo(W,py);x.stroke();
+  x.strokeStyle='#3d86a6';x.lineWidth=Math.max(3,R*.04);centers.forEach((p,i)=>{if(i<2){x.beginPath();x.moveTo(p[0]+R*.35,py);x.lineTo(p[0]+R*.35,p[1]-R*.98);x.stroke()}else{x.beginPath();x.moveTo(i===2?R*.15:W-R*.15,py);x.lineTo(i===2?R*.15:W-R*.15,p[1]);x.lineTo(p[0]+(i===2?-R:R),p[1]);x.stroke()}});
+  x.strokeStyle='rgba(255,255,255,.35)';x.lineWidth=1.5;x.beginPath();x.moveTo(0,py-2);x.lineTo(W,py-2);x.stroke();
+  tanks.forEach((t,i)=>{const[cx,cy]=centers[i];tank(x,cx,cy,R,t,false);
+    if(i===sel&&now-selT<2000){x.strokeStyle='#f2643a';x.lineWidth=4;x.beginPath();x.arc(cx,cy,R*1.13,0,TAU);x.stroke()}
+    const st=t.m.state||'ok',col=COL[ST[st][1]];
+    arrowArc(x,cx,cy,R*1.16,t.phase%TAU,clamp(.25+t.m.rpm*.09,.3,1.5),col,Math.max(2,R*.025));
+    x.setLineDash([4,5]);x.strokeStyle='rgba(255,255,255,.55)';x.lineWidth=1.2;x.beginPath();x.arc(cx,cy,R*1.02,0,TAU);x.stroke();x.setLineDash([]);
+    const sx=i%2===0?1:-1,bx=cx+sx*R*1.25;
+    x.strokeStyle='rgba(0,0,0,.22)';x.lineWidth=Math.max(3,R*.04);x.beginPath();x.moveTo(bx+5,cy+7);x.lineTo(cx+5,cy+7);x.stroke();
+    x.strokeStyle='#3b4245';x.beginPath();x.moveTo(bx,cy);x.lineTo(cx+sx*R*.08,cy);x.stroke();
+    x.fillStyle='rgba(0,0,0,.3)';x.beginPath();x.ellipse(cx+6,cy+9,R*.13,R*.09,0,0,TAU);x.fill();
+    x.fillStyle='#22292c';x.beginPath();x.roundRect(cx-R*.12,cy-R*.08,R*.24,R*.16,R*.04);x.fill();
+    x.fillStyle='#0b0f10';x.beginPath();x.arc(cx,cy,R*.055,0,TAU);x.fill();x.fillStyle='#4aa3c9';x.beginPath();x.arc(cx-R*.015,cy-R*.015,R*.018,0,TAU);x.fill();
+    x.fillStyle=(now/500|0)%2?'#ff4a3a':'#5a1a16';x.beginPath();x.arc(cx+R*.085,cy-R*.045,R*.018,0,TAU);x.fill();
+    const fs=clamp(R*.12,11,15),lab=t.name+'  '+fmt(t.m.rpm)+' rpm',lx=cx+(i%2?R*.25:-R*1.15),ly=cy-R*1.2;
+    x.font=`700 ${fs}px Archivo,sans-serif`;const tw=x.measureText(lab).width+fs*1.9;
+    x.fillStyle='rgba(8,28,32,.86)';x.beginPath();x.roundRect(lx,ly,tw,fs*1.9,fs*.5);x.fill();
+    x.fillStyle=col;x.beginPath();x.arc(lx+fs*.75,ly+fs*.95,fs*.3,0,TAU);x.fill();
+    x.fillStyle='#fff';x.textBaseline='middle';x.fillText(lab,lx+fs*1.3,ly+fs*1);
+  });
+  x.font='600 12px Archivo,sans-serif';x.fillStyle='rgba(20,30,32,.75)';x.textBaseline='alphabetic';
+  if(W>420){x.fillText('Matriz de agua',8,py+18);x.fillText('Pasillo de servicio',cx0+ww/2+6,cy0+4)}
+}
+
+const noise=document.createElement('canvas');noise.width=noise.height=128;{const n=noise.getContext('2d'),d=n.createImageData(128,128);for(let i=0;i<d.data.length;i+=4){const v=Math.random()*255;d.data[i]=d.data[i+1]=d.data[i+2]=v;d.data[i+3]=255}n.putImageData(d,0,0)}
+function drawCam(t,now){
+  const[x,W,H]=fit(t.el.feed);if(!W)return;
+  x.fillStyle='#0b1211';x.fillRect(0,0,W,H);
+  const R=Math.min(W*.4,H*.44),cx=W*.43,cy=H*.52,wr=waterR(t,R);
+  tank(x,cx,cy,R,t,true);
+  const st=t.m.state||'ok',col=COL[ST[st][1]],L=R*.075;
+  x.strokeStyle='rgba(90,220,235,.7)';x.lineWidth=1;x.setLineDash([5,5]);x.beginPath();x.arc(cx,cy,wr,0,TAU);x.stroke();x.setLineDash([]);
+  x.strokeStyle='rgba(255,140,70,.85)';x.lineWidth=1;
+  for(const f of t.fish)if(f.d){const fx=cx+Math.cos(f.a)*f.r*wr,fy=cy+Math.sin(f.a)*f.r*wr,b=L*f.s*.55;x.strokeRect(fx-b,fy-b,b*2,b*2)}
+  x.font=`600 ${clamp(W*.022,10,12)}px Archivo,sans-serif`;x.textBaseline='bottom';
+  for(const tr of t.tr){const f=t.fish[tr.k],nx=Math.cos(f.a)*f.r,ny=Math.sin(f.a)*f.r;
+    const last=tr.pts[tr.pts.length-1];if(!last||Math.hypot(last[0]-nx,last[1]-ny)>.02){tr.pts.push([nx,ny]);if(tr.pts.length>34)tr.pts.shift()}
+    x.strokeStyle='rgba(90,220,235,.75)';x.lineWidth=1.5;x.beginPath();tr.pts.forEach((p,j)=>{const px=cx+p[0]*wr,py=cy+p[1]*wr;j?x.lineTo(px,py):x.moveTo(px,py)});x.stroke();
+    const fx=cx+nx*wr,fy=cy+ny*wr,b=L*f.s*.7;x.strokeStyle='#5adceb';x.lineWidth=1.6;x.strokeRect(fx-b,fy-b,b*2,b*2);
+    if(W>300){x.fillStyle='#5adceb';x.fillText('#'+tr.id+' '+fmt(f.spd,0)+' cm/s',fx-b,fy-b-2)}}
+  arrowArc(x,cx,cy,R*1.12,t.phase%TAU,clamp(.25+t.m.rpm*.09,.3,1.5),col,2.2);
+  // regla limnimétrica
+  const gx=W-Math.max(46,W*.1),gw=Math.max(26,W*.05),gy=H*.14,gh=H*.72,lv=v=>gy+gh*(1-(v-40)/60);
+  x.fillStyle='#d9ddd5';x.fillRect(gx,gy,gw,gh);x.fillStyle='#1b2321';x.textBaseline='middle';x.font='600 10px Archivo,sans-serif';
+  for(let v=40;v<=100;v+=5){const y=lv(v);x.fillRect(gx,y-.5,v%10?gw*.35:gw*.6,1);if(v%20===0)x.fillText(v,gx+gw*.62,y)}
+  const wl=lv(clamp(t.level,40,100));x.fillStyle='rgba(40,90,80,.55)';x.fillRect(gx,wl,gw,gy+gh-wl);
+  const ml=lv(clamp(t.m.lvl,40,100)),lc=t.m.lvl<70?COL.bad:COL.ok;
+  x.strokeStyle=lc;x.lineWidth=2;x.strokeRect(gx-4,ml-7,gw+8,14);x.beginPath();x.moveTo(gx-10,ml);x.lineTo(gx+gw+4,ml);x.stroke();
+  x.fillStyle=lc;x.textAlign='right';x.font='700 11px Archivo,sans-serif';x.fillText(fmt(t.m.lvl,0)+' cm',gx-12,ml);x.textAlign='left';
+  x.strokeStyle='rgba(255,255,255,.25)';x.setLineDash([3,3]);x.lineWidth=1;x.strokeRect(gx-6,gy-6,gw+12,gh+12);x.setLineDash([]);
+  // viñeta + ruido
+  const g=x.createRadialGradient(W/2,H/2,Math.min(W,H)*.35,W/2,H/2,Math.max(W,H)*.75);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.6)');x.fillStyle=g;x.fillRect(0,0,W,H);
+  x.globalAlpha=.07;x.fillStyle=x.createPattern(noise,'repeat');x.save();x.translate(Math.random()*128,Math.random()*128);x.fillRect(-128,-128,W+256,H+256);x.restore();x.globalAlpha=1;
+  // HUD
+  const fs=clamp(W*.028,11,14);x.font=`700 ${fs}px Archivo,sans-serif`;x.textBaseline='top';x.fillStyle='#e8f2f0';
+  x.fillText('CAM-0'+(t.i+1)+' · '+t.name,10,9);
+  const tm=new Date().toLocaleTimeString('es-CL');x.textAlign='right';x.fillText(tm,W-10,9);
+  x.fillStyle=(now/600|0)%2?'#ff4a3a':'rgba(255,74,58,.25)';x.beginPath();x.arc(W-16-x.measureText(tm).width,9+fs*.55,4.5,0,TAU);x.fill();
+  x.textBaseline='bottom';x.font=`600 ${fs*.9}px Archivo,sans-serif`;x.fillStyle='#e8f2f0';x.fillText('25 fps',W-10,H-8);x.textAlign='left';
+  x.fillText('Detecciones '+t.m.det+'/'+N+' · seguimiento '+t.tr.length,10,H-8);
+  x.fillStyle=col;x.fillText(ST[st][0]+' · '+fmt(t.m.rpm)+' rpm',10,H-8-fs*1.25);
+}
+function drawSpark(t){
+  const[x,W,H]=fit(t.el.spark);if(!W)return;x.clearRect(0,0,W,H);
+  const y=v=>H-4-(clamp(v,0,14)/14)*(H-8),n=90;
+  x.fillStyle='rgba(31,157,107,.14)';x.fillRect(0,y(9.5),W,y(3.5)-y(9.5));
+  x.fillStyle=getComputedStyle(document.body).color;x.globalAlpha=.5;x.font='500 11px Archivo,sans-serif';x.textBaseline='top';x.fillText('14 rpm',2,0);x.textBaseline='bottom';x.fillText('0',2,H);x.globalAlpha=1;
+  if(t.hist.length<2)return;const st=t.m.state||'ok';x.strokeStyle=COL[ST[st][1]];x.lineWidth=2;x.lineJoin='round';x.beginPath();
+  t.hist.forEach((v,j)=>{const px=W-(t.hist.length-1-j)*(W/(n-1));j?x.lineTo(px,y(v)):x.moveTo(px,y(v))});x.stroke();
+  const v=t.hist[t.hist.length-1];x.fillStyle=x.strokeStyle;x.beginPath();x.arc(W-3,y(v),3.5,0,TAU);x.fill();
+}
+function ui(){
+  document.getElementById('clk').textContent=new Date().toLocaleTimeString('es-CL');
+  tanks.forEach(t=>{const m=t.m,s=ST[m.state||'ok'];
+    const bh=t.q('beh');bh.textContent=s[0];bh.className='badge '+s[1];t.q('why').textContent=s[2];
+    t.q('rpm').textContent=fmt(m.rpm);t.q('v').textContent=fmt(m.v,0);t.q('cv').textContent=fmt(m.cv,2);t.q('rev').textContent=fmt(m.rev,0);
+    t.q('lvl').textContent=fmt(m.lvl,0);const lb=t.q('lb');lb.style.width=clamp((m.lvl-40)/60*100,0,100)+'%';lb.style.background=m.lvl<70?'var(--bad)':'#1b8fa3';
+    const r=t.el.row.cells;r[1].textContent=fmt(m.rpm)+' rpm';r[2].innerHTML=`<span class="badge ${s[1]}">${s[0]}</span>`;r[3].textContent=fmt(m.lvl,0)+' cm';r[3].className='n'+(m.lvl<70?' bad':'');
+  })}
+
+preset('demo');logEl.innerHTML='';log(null,'Sistema iniciado · 4 cámaras en línea','ok');
+let last=performance.now(),acc=0,acc2=0,acc3=0;
+function frame(now){
+  const dt=Math.max(0,Math.min(.05,(now-last)/1000));last=now;
+  tanks.forEach(t=>step(t,dt));
+  acc+=dt;if(acc>=.25){tanks.forEach(t=>measure(t,now/1000,acc));acc=0;ui()}
+  acc2+=dt;if(acc2>=.5){tanks.forEach(t=>{t.hist.push(t.m.rpm);if(t.hist.length>90)t.hist.shift();drawSpark(t)});acc2=0}
+  drawAerial(now);tanks.forEach(t=>drawCam(t,now));
+  requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
+
